@@ -1,0 +1,8 @@
+Bỏ ảnh minh chứng vào thư mục này, đặt đúng tên (đuôi .jpg, .png hoặc .webp):
+
+gpa        -> GPA ngành FinTech
+toeic-lr   -> TOEIC Listening & Reading
+toeic-sw   -> TOEIC Speaking & Writing
+mos-word   -> MOS Word
+mos-excel  -> MOS Excel
+blockchain -> Blockchain Fundamentals

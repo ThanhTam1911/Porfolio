@@ -1,0 +1,8 @@
+{
+  "name": "Đỗ Thành Tâm — FinTech, Data Analytics & Investment Portfolio",
+  "description": "Portfolio cá nhân của Đỗ Thành Tâm (FinTech UFM) — Giao thoa giữa Phân tích dữ liệu, Tài chính – Chứng khoán, Chuyển đổi số và Tự động hóa AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

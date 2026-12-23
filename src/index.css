@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+@theme {
+  --color-deep-ocean: #123B5D;
+  --color-ocean: #256D9C;
+  --color-ocean-mid: #2E8FB8;
+  --color-sky-accent: #83C5E8;
+  --color-ice: #DDF2FA;
+  --color-mist: #F5FAFC;
+  --color-soft-navy: #29465C;
+  --color-muted: #56718A;
+
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-serif: "Playfair Display", Georgia, Cambria, serif;
+
+  --radius-btn: 8px;
+  --radius-card: 16px;
+  --radius-frame: 28px;
+
+  --shadow-water-hover: 0 12px 32px rgba(18, 59, 93, 0.08);
+  --ease-water: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-variant-numeric: lining-nums;
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #F5FAFC;
+    color: #29465C;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  section[id] {
+    scroll-margin-top: 88px;
+  }
+
+  /* Accessible keyboard focus ring: 2px ocean, 3px offset */
+  :is(a, button, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #256D9C;
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Gentle water-like section transitions and wave drift */
+@keyframes waveDriftLeft {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes waveDriftRight {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dashFlow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes dropletFall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(0, 22px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes rippleExpand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-wave-18 {
+  animation: waveDriftLeft 18s linear infinite;
+}
+
+.animate-wave-24 {
+  animation: waveDriftRight 24s linear infinite;
+}
+
+.animate-wave-30 {
+  animation: waveDriftLeft 30s linear infinite;
+}
+
+.animate-dash-flow {
+  animation: dashFlow 2.6s linear infinite;
+}
+
+.animate-float-gentle {
+  animation: floatGentle 5s ease-in-out infinite;
+}
+
+.animate-droplet-fall {
+  animation: dropletFall 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-ripple-expand {
+  animation: rippleExpand 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F5FAFC;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #B9D7E8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #56718A;
+}
+
+/* Horizontal padding helpers matching 20 / 40 / 48 px spec */
+.container-serenity {
+  width: 100%;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 640px) {
+  .container-serenity {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container-serenity {
+    padding-left: 48px;
+    padding-right: 48px;
+  }
+}
+
+/* Section vertical padding matching 72 / 96 / 128 px spec */
+.section-serenity {
+  padding-top: 72px;
+  padding-bottom: 72px;
+}
+
+@media (min-width: 640px) {
+  .section-serenity {
+    padding-top: 96px;
+    padding-bottom: 96px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .section-serenity {
+    padding-top: 128px;
+    padding-bottom: 128px;
+  }
+}
