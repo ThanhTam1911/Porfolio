@@ -1,101 +1,132 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {MotionConfig, motion, useScroll} from 'motion/react';
-import {WaterCanvas} from './components/WaterCanvas';
-import {WaterReveal, WaveSectionDivider} from './components/WaterElements';
-import {
-  ACHIEVEMENTS_DATA, ABOUT_DATA, CONTACT_DATA, HERO_DATA,
-  JOURNEY_DATA, NAV_ITEMS, PROJECTS_DATA, SITE_META,
-} from './data/portfolioData';
+import {ACHIEVEMENTS_DATA, CONTACT_DATA, JOURNEY_DATA, NAV_ITEMS, PROJECTS_DATA, SITE_META, ABOUT_DATA, HERO_DATA} from './data/portfolioData';
 
-// Một bộ kiểu dùng chung cho cả trang
-const WRAP = 'mx-auto w-full max-w-[1040px] px-5 sm:px-8';
-const CARD = 'rounded-[16px] border border-[#DDF2FA] bg-white water-card p-6 sm:p-8 transition duration-300 hover:-translate-y-1 hover:border-[#83C5E8] hover:shadow-[0_12px_32px_rgba(18,59,93,0.1)]';
-const H3 = 'font-display font-semibold text-[20px] leading-[1.35] text-[#123B5D]';
-const SMALL = 'text-[13px] font-semibold text-[#256D9C]';
-const BUTTON = 'inline-block rounded-[8px] border border-[#256D9C] px-5 py-3 font-semibold';
+const SHADER = `precision highp float;
+uniform vec2 res; uniform float t; uniform vec3 drop[8];
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+float height(vec2 p){
+  float h=0.,a=.5; vec2 q=p;
+  for(int i=0;i<4;i++){h+=a*noise(q+vec2(t*.11,t*.07));q=mat2(1.6,1.2,-1.2,1.6)*q;a*=.48;}
+  for(int i=0;i<8;i++){float age=t-drop[i].z; if(age>0.&&age<4.){
+    float d=length(p/3.-drop[i].xy)-age*.22; h+=.11*sin(d*75.)*exp(-d*d*260.)*(1.-age/4.);}}
+  return h;
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/res.y; vec2 p=vec2(uv.x,uv.y*1.7)*3.; float e=.012;
+  float h=height(p);
+  vec3 n=normalize(vec3(h-height(p+vec2(e,0)),h-height(p+vec2(0,e)),e*2.2));
+  float depth=gl_FragCoord.y/res.y;
+  vec3 col=mix(vec3(.027,.11,.208),vec3(.063,.231,.384),smoothstep(0.,1.,depth));
+  vec3 light=normalize(vec3(.35,.75,.55));
+  col+=vec3(.15,.46,.68)*pow(max(dot(n,light),0.),5.)*.45;
+  col+=vec3(.5,.74,.89)*pow(max(dot(reflect(-light,n),vec3(0,0,1)),0.),28.)*.7;
+  float x=uv.x-(1.-depth)*.35;
+  col+=vec3(.5,.74,.89)*pow(noise(vec2(x*7.,t*.12)),4.)*depth*depth*.35;
+  gl_FragColor=vec4(col,1.);
+}`;
 
-const MIST = '#F5FAFC';
-
-function Section({id, title, intro, white = false, children}: {id: string; title: string; intro: string; white?: boolean; children: ReactNode}) {
-  return (
-    <>
-    <WaveSectionDivider topColor={white ? MIST : '#FFFFFF'} bottomColor={white ? '#FFFFFF' : MIST} variant={white ? 'gentle' : 'reverse'} />
-    <section id={id} className={`py-14 sm:py-20 ${white ? 'bg-white' : ''}`}>
-      <WaterReveal className={WRAP}>
-        <h2 className="font-display font-bold text-[32px] leading-[1.25] text-[#123B5D]">{title}</h2>
-        <svg viewBox="0 0 64 10" className="my-3 h-[10px] w-16" aria-hidden="true">
-          <path d="M1,5 q8,-6 16,0 t16,0 t16,0 t14,0" fill="none" stroke="#256D9C" strokeWidth="2" />
-        </svg>
-        <p className="mb-10 max-w-[620px] text-[#56718A]">{intro}</p>
-        {children}
-      </WaterReveal>
-    </section>
-    </>
-  );
+// Mặt nước thật: khúc xạ, tia sáng, gợn sóng theo chuột
+function DeepWater() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    const gl = canvas.getContext('webgl');
+    if (!gl) return;
+    const program = gl.createProgram()!;
+    [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'], [gl.FRAGMENT_SHADER, SHADER]].forEach(([type, src]) => {
+      const shader = gl.createShader(type as number)!;
+      gl.shaderSource(shader, src as string);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    });
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const uniform = (n: string) => gl.getUniformLocation(program, n);
+    const drops = new Float32Array(24).fill(-99);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    let next = 0, last = 0, frame = 0, visible = true;
+    const move = (e: PointerEvent) => {
+      const now = (performance.now() - start) / 1000;
+      if (e.type === 'pointermove' && now - last < 0.22) return;
+      last = now;
+      const box = canvas.getBoundingClientRect();
+      drops.set([(e.clientX - box.left) / box.height, ((box.bottom - e.clientY) / box.height) * 1.7, now], (next++ % 8) * 3);
+    };
+    const draw = () => {
+      if (visible) {
+        const w = Math.round(canvas.clientWidth * 0.75), h = Math.round(canvas.clientHeight * 0.75);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          gl.viewport(0, 0, w, h);
+        }
+        gl.uniform2f(uniform('res'), w, h);
+        gl.uniform1f(uniform('t'), (performance.now() - start) / 1000);
+        gl.uniform3fv(uniform('drop'), drops);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      if (!still) frame = requestAnimationFrame(draw);
+    };
+    const watch = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
+    watch.observe(canvas);
+    const area = canvas.parentElement!;
+    area.addEventListener('pointermove', move);
+    area.addEventListener('pointerdown', move);
+    draw();
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      area.removeEventListener('pointermove', move);
+      area.removeEventListener('pointerdown', move);
+    };
+  }, []);
+  return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full bg-[#071C35]" />;
 }
 
-// Mỗi bằng cấp đi cùng điều mà nó cho biết
-const PROOF = [
-  {title: 'Nền tảng chuyên ngành', note: 'Kết quả học ngành Công nghệ Tài chính.', ids: ['gpa']},
-  {title: 'Tiếng Anh', note: 'Bốn kỹ năng nghe, đọc, nói, viết theo chuẩn TOEIC.', ids: ['toeic-lr', 'toeic-sw']},
-  {title: 'Công cụ văn phòng', note: 'Soạn báo cáo và xử lý bảng tính.', ids: ['mos-word', 'mos-excel']},
-  {title: 'Công nghệ mới', note: 'Kiến thức cơ bản về blockchain.', ids: ['blockchain']},
-];
+const WRAP = 'mx-auto w-full max-w-[1080px] px-5 sm:px-8';
+const CARD = 'rounded-[12px] border border-[#103B62]/12 bg-white p-6 sm:p-8';
+const H3 = 'font-display font-semibold text-[20px] leading-[1.35] text-[#071C35]';
+const SMALL = 'text-[13px] font-semibold text-[#2675AD]';
+const BUTTON = 'inline-block rounded-[8px] border px-5 py-3 font-semibold transition-colors';
 
-// Gợn sóng lan ra ở mọi chỗ người xem bấm vào
-function ClickRipples() {
-  const [ripples, setRipples] = useState<{id: number; x: number; y: number}[]>([]);
+function Section({id, title, lead, tone = 'bg-[#EAF3F9]', children}: {id?: string; title: string; lead: string; tone?: string; children: ReactNode}) {
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const add = (e: PointerEvent) => {
-      const id = e.timeStamp;
-      setRipples((r) => [...r.slice(-5), {id, x: e.clientX, y: e.clientY}]);
-      window.setTimeout(() => setRipples((r) => r.filter((i) => i.id !== id)), 1500);
-    };
-    window.addEventListener('pointerdown', add);
-    return () => window.removeEventListener('pointerdown', add);
+    // Nội dung nổi lên từ từ, một lần duy nhất
+    const el = ref.current!.firstElementChild as HTMLElement;
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      el.animate([{opacity: 0, transform: 'translateY(20px)'}, {opacity: 1, transform: 'none'}], {duration: 900, easing: 'ease-out'});
+      watch.disconnect();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
   }, []);
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
-      {ripples.map((r) =>
-        [0, 1, 2].map((ring) => (
-          <span
-            key={`${r.id}-${ring}`}
-            className="animate-ripple-expand absolute h-[180px] w-[180px] rounded-full border-2 border-[#2E8FB8] opacity-0"
-            style={{left: r.x, top: r.y, animationDelay: `${ring * 0.14}s`}}
-          />
-        )),
-      )}
-    </div>
+    <section ref={ref} id={id} className={`py-20 sm:py-28 ${tone}`}>
+      <div className={WRAP}>
+        <h2 className="font-display text-[32px] font-bold leading-[1.2] tracking-[-0.02em] text-[#071C35] sm:text-[40px]">{title}</h2>
+        <p className="mt-3 mb-12 max-w-[600px] text-[#103B62]">{lead}</p>
+        {children}
+      </div>
+    </section>
   );
 }
 
-// Ba lớp sóng trôi ở cuối trang
-function Ocean() {
-  const wave = 'M0,40 Q180,0 360,40 T720,40 T1080,40 T1440,40 T1800,40 T2160,40 T2520,40 T2880,40 V100 H0Z';
-  return (
-    <div aria-hidden="true" className="relative h-[100px] overflow-hidden bg-white">
-      {[['animate-wave-30', '#83C5E8', 0], ['animate-wave-24', '#2E8FB8', 14], ['animate-wave-18', '#123B5D', 30]].map(([speed, color, top]) => (
-        <svg key={color} viewBox="0 0 2880 100" preserveAspectRatio="none" className={`absolute left-0 h-full w-[200%] ${speed}`} style={{top: Number(top)}}>
-          <path d={wave} fill={String(color)} />
-        </svg>
-      ))}
-    </div>
-  );
-}
-
-// Dòng sông trong Hành trình đầy dần theo cuộn trang
-function River({children}: {children: ReactNode}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const {scrollYProgress} = useScroll({target: ref, offset: ['start 75%', 'end 60%']});
-  return (
-    <div ref={ref} className="relative">
-      <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1 rounded-full bg-[#DDF2FA]" />
-      <motion.div aria-hidden="true" className="absolute inset-y-0 left-0 w-1 origin-top rounded-full bg-[#256D9C]" style={{scaleY: scrollYProgress}} />
-      {children}
-    </div>
-  );
-}
+const MINDSET = [
+  {title: 'Curiosity · Tò mò', text: ABOUT_DATA.paragraphs[2]},
+  {title: 'Exploration · Khám phá', text: ABOUT_DATA.paragraphs[1]},
+  {title: 'Creation · Tạo dựng', text: HERO_DATA.paragraphs[1]},
+];
+const FIELD: Record<string, string> = {'video-studio': 'AI & Automation', academic: 'Data & Experiments', 'stock-scanner': 'Financial Technology', spendai: 'Financial Technology'};
 
 // Popup dùng chung cho dự án và bằng cấp
 function Popup({title, onClose, children}: {title: string; onClose: () => void; children: ReactNode}) {
@@ -127,135 +158,120 @@ function Popup({title, onClose, children}: {title: string; onClose: () => void; 
 }
 
 export default function App() {
-  const heroRef = useRef<HTMLDivElement>(null);
   const [project, setProject] = useState<(typeof PROJECTS_DATA.items)[number] | null>(null);
   const [proof, setProof] = useState<(typeof ACHIEVEMENTS_DATA)[number] | null>(null);
 
   return (
-    <MotionConfig reducedMotion="user">
-    <style>{`.water-card{background-image:linear-gradient(to top,#DDF2FA,#F0F9FD);background-repeat:no-repeat;background-position:bottom;background-size:100% 0%;transition:all .6s cubic-bezier(.22,1,.36,1)}.water-card:hover{background-size:100% 45%}@keyframes pop{from{opacity:0;transform:translateY(24px) scale(.94)}}.popup[open]{animation:pop .45s cubic-bezier(.22,1,.36,1)}`}</style>
-    <div className="bg-[#F5FAFC] text-[16px] leading-[1.7] text-[#29465C]">
-      <header className="sticky top-0 z-50 border-b border-[#DDF2FA] bg-white/90 backdrop-blur">
+    <div className="bg-[#EAF3F9] text-[16px] leading-[1.75] text-[#103B62]">
+      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@300;600;700&display=swap" />
+      <style>{`:root{--font-display:Manrope,system-ui,sans-serif;--font-sans:Inter,system-ui,sans-serif}html{font-family:var(--font-sans)}@keyframes rise{from{opacity:0;transform:translateY(12px)}}.popup[open]{animation:rise .4s ease-out}`}</style>
+      <header className="sticky top-0 z-50 bg-[#071C35]/90 text-white backdrop-blur">
         <nav className={`${WRAP} flex items-center gap-6 overflow-x-auto whitespace-nowrap py-4`}>
-          <a href="#hero" className="mr-auto font-display font-bold text-[#123B5D]">{SITE_META.monogram}</a>
+          <a href="#hero" className="mr-auto font-display font-bold">{SITE_META.monogram}</a>
           {NAV_ITEMS.map((n) => (
-            <a key={n.id} href={`#${n.id}`} className="text-[13px] font-medium hover:text-[#256D9C]">{n.label}</a>
+            <a key={n.id} href={`#${n.id}`} className="text-[13px] font-medium text-white/75 hover:text-white">{n.label}</a>
           ))}
         </nav>
       </header>
 
       <main>
-        <div id="hero" ref={heroRef} className="relative overflow-hidden">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            <WaterCanvas interactionRef={heroRef} />
-          </div>
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#F5FAFC]/90 via-[#F5FAFC]/60 to-transparent" />
-          <div className={`${WRAP} relative grid items-center gap-10 py-16 sm:py-24 md:grid-cols-[1fr_300px]`}>
-          <div>
-            <p className={SMALL}>{HERO_DATA.eyebrow}</p>
-            <h1 className="my-3 font-display font-bold text-[44px] leading-[1.15] text-[#123B5D] sm:text-[56px]">{HERO_DATA.name}</h1>
-            <p className="max-w-[540px] text-[20px] leading-[1.6]">
-              Sinh viên Công nghệ Tài chính, đang học cách dùng dữ liệu và AI để hiểu những quyết định tài chính.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#du-an" className={`${BUTTON} bg-[#256D9C] text-white`}>Xem dự án</a>
-              <a href="#lien-he" className={`${BUTTON} text-[#256D9C]`}>Liên hệ</a>
+        <div id="hero" className="relative flex min-h-[calc(100svh-60px)] items-center text-white">
+          <DeepWater />
+          <div className={`${WRAP} pointer-events-none relative py-20`}>
+            <p className="text-[13px] font-semibold text-[#80BCE4]">{HERO_DATA.name} · {HERO_DATA.eyebrow}</p>
+            <h1 lang="en" className="mt-5 font-display text-[48px] font-light leading-[1.05] tracking-[-0.03em] sm:text-[88px]">Beneath the Surface.</h1>
+            <p lang="en" className="mt-3 font-display text-[20px] font-light text-[#80BCE4]">There is always more to discover.</p>
+            <p className="mt-8 max-w-[520px] text-white/85">Mình quan tâm đến những điều nằm phía sau các vấn đề, nơi tài chính, dữ liệu và công nghệ có thể kết nối để tạo nên những giải pháp hữu ích.</p>
+            <div className="pointer-events-auto mt-10 flex flex-wrap gap-3">
+              <a href="#du-an" className={`${BUTTON} border-white bg-white text-[#071C35] hover:bg-[#80BCE4]`}>Xem dự án</a>
+              <a href="#gioi-thieu" className={`${BUTTON} border-white/40 hover:bg-white/10`}>Hiểu thêm về mình</a>
             </div>
-            <span aria-hidden="true" className="animate-droplet-fall mt-8 block h-3 w-3 rotate-45 rounded-full rounded-tl-none bg-[#256D9C]" />
-          </div>
-          <img src={HERO_DATA.portraitUrl} alt={HERO_DATA.portraitAlt} className="animate-float-gentle mx-auto aspect-[4/5] w-full max-w-[300px] rounded-[48%_52%_45%_55%/55%_48%_52%_45%] object-cover shadow-[0_24px_48px_rgba(18,59,93,0.18)]" />
           </div>
         </div>
 
-        <Section white id="gioi-thieu" title="Mình là ai" intro="Điều mình quan tâm và cách mình làm việc.">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className={`${CARD} space-y-4`}>
-              <h3 className={H3}>Vì sao là FinTech</h3>
-              <p>{ABOUT_DATA.paragraphs[1]}</p>
-              <p className="font-display italic text-[#123B5D]">{HERO_DATA.quote}</p>
-            </div>
-            <div className={CARD}>
-              <h3 className={H3}>{ABOUT_DATA.thinkingTitle}</h3>
-              <ul className="mt-4 list-disc space-y-2 pl-5">
-                {ABOUT_DATA.thinkingPrinciples.map((p) => <li key={p.number}>{p.text}</li>)}
-              </ul>
-              <p className={`${SMALL} mt-6`}>{ABOUT_DATA.valuesTitle}: {ABOUT_DATA.values.join(', ').toLowerCase()}.</p>
+        <Section id="gioi-thieu" title="Một người thích tìm hiểu đến tận gốc" lead={ABOUT_DATA.paragraphs[0]}>
+          <div className="grid items-start gap-10 md:grid-cols-[300px_1fr]">
+            <img src={HERO_DATA.portraitUrl} alt={HERO_DATA.portraitAlt} className="w-full max-w-[300px] rounded-[12px]" />
+            <div className="divide-y divide-[#103B62]/15">
+              {MINDSET.map((m) => (
+                <div key={m.title} className="py-5 first:pt-0">
+                  <h3 className={H3}>{m.title}</h3>
+                  <p className="mt-2">{m.text}</p>
+                </div>
+              ))}
             </div>
           </div>
         </Section>
 
-        <Section id="du-an" title="Mình đã làm gì" intro={PROJECTS_DATA.intro}>
-          <div className="grid items-start gap-4 md:grid-cols-2">
-            {PROJECTS_DATA.items.map((p) => (
-              <article key={p.id} className={CARD}>
-                <p className={SMALL}>{p.status}</p>
-                <h3 className={`${H3} my-2`}>{p.title}</h3>
-                {!p.isIllustration && p.imageUrl && (
-                  <a href={p.imageUrl} target="_blank" rel="noreferrer">
-                    <img src={p.imageUrl} alt={p.imageAlt} loading="lazy" className="my-4 aspect-[16/9] w-full rounded-[8px] border border-[#DDF2FA] object-cover object-top" />
-                  </a>
-                )}
-                <p>{p.description}</p>
-                {p.lesson && <p className="mt-4 border-l-2 border-[#256D9C] pl-4">{p.lesson}</p>}
-                <button type="button" onClick={() => setProject(p)} className={`${BUTTON} mt-5 cursor-pointer text-[#256D9C] hover:bg-[#DDF2FA]`}>Xem chi tiết</button>
-              </article>
+        <Section id="du-an" tone="bg-white" title="Những thứ mình đã xây" lead={PROJECTS_DATA.intro}>
+          <div className="space-y-6">
+            {PROJECTS_DATA.items.map((p, i) => {
+              const photo = !p.isIllustration && p.imageUrl;
+              return (
+                <article key={p.id} className={`${CARD} ${photo ? 'grid items-center gap-8 md:grid-cols-2' : 'md:w-4/5'} ${!photo && i % 2 ? 'md:ml-auto' : ''}`}>
+                  <div>
+                    <p className={SMALL}>{FIELD[p.id]} · {p.status}</p>
+                    <h3 className={`${H3} my-2`}>{p.title}</h3>
+                    <p>{p.description}</p>
+                    {p.lesson && <p className="mt-4 text-[#071C35]">{p.lesson}</p>}
+                    <button type="button" onClick={() => setProject(p)} className={`${BUTTON} mt-5 cursor-pointer border-[#2675AD] text-[#2675AD] hover:bg-[#EAF3F9]`}>Xem chi tiết</button>
+                  </div>
+                  {photo && <img src={photo} alt={p.imageAlt} loading="lazy" className={`aspect-[4/3] w-full rounded-[8px] border border-[#103B62]/15 object-cover object-top ${i % 2 ? 'md:order-first' : ''}`} />}
+                </article>
+              );
+            })}
+          </div>
+        </Section>
+
+        <Section title="Cách mình suy nghĩ" lead="Bốn nguyên tắc mình dùng khi nhìn một vấn đề.">
+          <ul className="grid gap-x-12 md:grid-cols-2">
+            {ABOUT_DATA.thinkingPrinciples.map((p) => (
+              <li key={p.number} className="border-t border-[#103B62]/20 py-6 font-display text-[20px] font-light text-[#071C35]">{p.text}</li>
             ))}
-          </div>
+          </ul>
         </Section>
 
-        <Section white id="hanh-trinh" title="Mình học được gì qua từng chặng" intro="Mỗi chặng gồm việc mình làm và điều mình rút ra.">
-          <River>
-          <ol className="space-y-4 pl-6 sm:pl-10">
+        <Section id="hanh-trinh" tone="bg-white" title="Hành trình đang tiếp diễn" lead="Mỗi chặng gồm việc mình làm và điều mình rút ra.">
+          <ol className="border-l border-[#2675AD]/50 pl-6 sm:pl-10">
             {JOURNEY_DATA.map((j) => (
-              <li key={j.id} className={`${CARD} relative`}>
-                <span aria-hidden="true" className="absolute -left-[30px] top-9 h-4 w-4 rounded-full bg-[#256D9C] sm:-left-[46px]">
-                  <motion.span className="absolute inset-0 rounded-full border-2 border-[#256D9C]" initial={{opacity: 0}} whileInView={{scale: [1, 3.2], opacity: [0.8, 0]}} viewport={{amount: 1}} transition={{duration: 1.6, repeat: 2}} />
-                </span>
+              <li key={j.id} className="relative pb-12 last:pb-0">
+                <span aria-hidden="true" className="absolute top-2 -left-[29px] h-2.5 w-2.5 rounded-full bg-[#2675AD] sm:-left-[45px]" />
                 <h3 className={H3}>{j.title}</h3>
                 {j.period && <p className={SMALL}>{j.period}</p>}
-                <p className="mt-3">{j.description}</p>
-                {j.lesson && <p className="mt-4 border-l-2 border-[#256D9C] pl-4">{j.lesson}</p>}
+                <p className="mt-2 max-w-[720px]">{j.description}</p>
+                {j.lesson && <p className="mt-3 max-w-[720px] text-[#2675AD]">{j.lesson}</p>}
               </li>
             ))}
           </ol>
-          </River>
         </Section>
 
-        <Section id="dau-an" title="Năng lực đã được kiểm chứng" intro="Các kết quả và chứng chỉ, xếp theo năng lực mà chúng thể hiện.">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {PROOF.map((group) => (
-              <div key={group.title} className={CARD}>
-                <h3 className={H3}>{group.title}</h3>
-                <p className="text-[#56718A]">{group.note}</p>
-                <ul className="mt-4 divide-y divide-[#DDF2FA]">
-                  {ACHIEVEMENTS_DATA.filter((a) => group.ids.includes(a.id)).map((a) => (
-                    <li key={a.id}>
-                      <button type="button" onClick={() => setProof(a)} className="flex w-full cursor-pointer flex-wrap justify-between gap-x-4 rounded-[8px] px-2 py-3 text-left hover:bg-[#DDF2FA]">
-                        <span>{a.title}</span>
-                        <span className="font-semibold text-[#123B5D]">{a.displayValue}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        <Section id="dau-an" title="Bằng chứng cho quá trình học" lead="Bấm vào từng mục để xem minh chứng.">
+          <div className="grid gap-x-12 md:grid-cols-2">
+            {ACHIEVEMENTS_DATA.map((a) => (
+              <button key={a.id} type="button" onClick={() => setProof(a)} className="flex cursor-pointer justify-between gap-4 border-t border-[#103B62]/20 px-2 py-5 text-left hover:bg-white">
+                <span>{a.title}</span>
+                <span className="font-display font-semibold text-[#071C35]">{a.displayValue}</span>
+              </button>
             ))}
           </div>
         </Section>
 
-        <Section white id="lien-he" title={CONTACT_DATA.heading} intro={CONTACT_DATA.body}>
-          <div className="flex flex-wrap gap-3">
-            <a href={`mailto:${CONTACT_DATA.email}`} className={`${BUTTON} bg-[#256D9C] text-white`}>{CONTACT_DATA.email}</a>
-            {CONTACT_DATA.socialLinks.map((l) => (
-              <a key={l.id} href={l.href} target="_blank" rel="noreferrer" className={`${BUTTON} text-[#256D9C]`}>{l.label}</a>
-            ))}
+        <div id="lien-he" className="relative text-white">
+          <DeepWater />
+          <div className={`${WRAP} pointer-events-none relative py-28`}>
+            <h2 className="font-display text-[40px] font-light leading-[1.2]">The journey continues.</h2>
+            <p className="mt-5 max-w-[560px] text-white/85">{CONTACT_DATA.body}</p>
+            <div className="pointer-events-auto mt-10 flex flex-wrap gap-3">
+              <a href={`mailto:${CONTACT_DATA.email}`} className={`${BUTTON} border-white bg-white text-[#071C35] hover:bg-[#80BCE4]`}>Gửi email</a>
+              {CONTACT_DATA.socialLinks.map((l) => (
+                <a key={l.id} href={l.href} target="_blank" rel="noreferrer" className={`${BUTTON} border-white/40 hover:bg-white/10`}>{l.label}</a>
+              ))}
+            </div>
           </div>
-        </Section>
+        </div>
       </main>
 
-      <Ocean />
-      <ClickRipples />
-
-      <footer className="bg-[#123B5D] py-6 text-[13px] text-white/80"><div className={WRAP}>{SITE_META.copyright}</div></footer>
+      <footer className="bg-[#071C35] py-6 text-[13px] text-[#9BAFC0]"><div className={WRAP}>{SITE_META.copyright}</div></footer>
 
       {project && (
         <Popup title={project.title} onClose={() => setProject(null)}>
@@ -277,6 +293,5 @@ export default function App() {
         </Popup>
       )}
     </div>
-    </MotionConfig>
   );
 }
