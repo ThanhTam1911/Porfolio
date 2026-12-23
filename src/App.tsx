@@ -92,12 +92,12 @@ function DeepWater() {
 }
 
 const WRAP = 'mx-auto w-full max-w-[1080px] px-5 sm:px-8';
-const CARD = 'rounded-[12px] border border-[#103B62]/12 bg-white p-6 sm:p-8';
+const CARD = 'rounded-[12px] border border-[#80BCE4]/30 bg-white text-[#103B62] p-6 sm:p-8';
 const H3 = 'font-display font-semibold text-[20px] leading-[1.35] text-[#071C35]';
 const SMALL = 'text-[13px] font-semibold text-[#2675AD]';
 const BUTTON = 'inline-block rounded-[8px] border px-5 py-3 font-semibold transition-colors';
 
-function Section({id, title, lead, tone = 'bg-[#EAF3F9]', children}: {id?: string; title: string; lead: string; tone?: string; children: ReactNode}) {
+function Section({id, title, lead, deep = false, children}: {id?: string; title: string; lead: string; deep?: boolean; children: ReactNode}) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // Nội dung nổi lên từ từ, một lần duy nhất
@@ -111,22 +111,22 @@ function Section({id, title, lead, tone = 'bg-[#EAF3F9]', children}: {id?: strin
     return () => watch.disconnect();
   }, []);
   return (
-    <section ref={ref} id={id} className={`py-20 sm:py-28 ${tone}`}>
+    <section ref={ref} id={id} className={`py-20 sm:py-24 ${deep ? 'bg-gradient-to-b from-[#103B62] to-[#0B2A4A]' : 'bg-gradient-to-b from-[#CFE5F4] to-[#E2F0F9]'}`}>
       <div className={WRAP}>
-        <h2 className="font-display text-[32px] font-bold leading-[1.2] tracking-[-0.02em] text-[#071C35] sm:text-[40px]">{title}</h2>
-        <p className="mt-3 mb-12 max-w-[600px] text-[#103B62]">{lead}</p>
+        <h2 className={`font-display text-[32px] font-bold leading-[1.2] tracking-[-0.02em] sm:text-[40px] ${deep ? 'text-white' : 'text-[#071C35]'}`}>{title}</h2>
+        <p className={`mt-3 mb-10 max-w-[620px] ${deep ? 'text-[#80BCE4]' : 'text-[#103B62]'}`}>{lead}</p>
         {children}
       </div>
     </section>
   );
 }
 
-const MINDSET = [
-  {title: 'Curiosity · Tò mò', text: ABOUT_DATA.paragraphs[2]},
-  {title: 'Exploration · Khám phá', text: ABOUT_DATA.paragraphs[1]},
-  {title: 'Creation · Tạo dựng', text: HERO_DATA.paragraphs[1]},
+const PROOF = [
+  {title: 'Nền tảng chuyên ngành', note: 'Kết quả học ngành Công nghệ Tài chính.', ids: ['gpa']},
+  {title: 'Tiếng Anh', note: 'Bốn kỹ năng nghe, đọc, nói, viết theo chuẩn TOEIC.', ids: ['toeic-lr', 'toeic-sw']},
+  {title: 'Công cụ văn phòng', note: 'Soạn báo cáo và xử lý bảng tính.', ids: ['mos-word', 'mos-excel']},
+  {title: 'Công nghệ mới', note: 'Kiến thức cơ bản về blockchain.', ids: ['blockchain']},
 ];
-const FIELD: Record<string, string> = {'video-studio': 'AI & Automation', academic: 'Data & Experiments', 'stock-scanner': 'Financial Technology', spendai: 'Financial Technology'};
 
 // Popup dùng chung cho dự án và bằng cấp
 function Popup({title, onClose, children}: {title: string; onClose: () => void; children: ReactNode}) {
@@ -189,69 +189,70 @@ export default function App() {
           </div>
         </div>
 
-        <Section id="gioi-thieu" title="Một người thích tìm hiểu đến tận gốc" lead={ABOUT_DATA.paragraphs[0]}>
-          <div className="grid items-start gap-10 md:grid-cols-[300px_1fr]">
-            <img src={HERO_DATA.portraitUrl} alt={HERO_DATA.portraitAlt} className="w-full max-w-[300px] rounded-[12px]" />
-            <div className="divide-y divide-[#103B62]/15">
-              {MINDSET.map((m) => (
-                <div key={m.title} className="py-5 first:pt-0">
-                  <h3 className={H3}>{m.title}</h3>
-                  <p className="mt-2">{m.text}</p>
-                </div>
-              ))}
+        <Section id="gioi-thieu" title="Mình là ai" lead="Điều mình quan tâm và cách mình làm việc.">
+          <div className="grid gap-4 md:grid-cols-[260px_1fr_1fr]">
+            <img src={HERO_DATA.portraitUrl} alt={HERO_DATA.portraitAlt} className="h-full max-h-[420px] w-full max-w-[300px] rounded-[12px] object-cover md:max-h-none" />
+            <div className={`${CARD} space-y-4`}>
+              <h3 className={H3}>Vì sao là FinTech</h3>
+              <p>{ABOUT_DATA.paragraphs[1]}</p>
+              <p className="font-display text-[#2675AD]">{HERO_DATA.quote}</p>
+            </div>
+            <div className={CARD}>
+              <h3 className={H3}>{ABOUT_DATA.thinkingTitle}</h3>
+              <ul className="mt-4 list-disc space-y-2 pl-5">
+                {ABOUT_DATA.thinkingPrinciples.map((p) => <li key={p.number}>{p.text}</li>)}
+              </ul>
+              <p className={`${SMALL} mt-6`}>{ABOUT_DATA.valuesTitle}: {ABOUT_DATA.values.join(', ').toLowerCase()}.</p>
             </div>
           </div>
         </Section>
 
-        <Section id="du-an" tone="bg-white" title="Những thứ mình đã xây" lead={PROJECTS_DATA.intro}>
-          <div className="space-y-6">
-            {PROJECTS_DATA.items.map((p, i) => {
-              const photo = !p.isIllustration && p.imageUrl;
-              return (
-                <article key={p.id} className={`${CARD} ${photo ? 'grid items-center gap-8 md:grid-cols-2' : 'md:w-4/5'} ${!photo && i % 2 ? 'md:ml-auto' : ''}`}>
-                  <div>
-                    <p className={SMALL}>{FIELD[p.id]} · {p.status}</p>
-                    <h3 className={`${H3} my-2`}>{p.title}</h3>
-                    <p>{p.description}</p>
-                    {p.lesson && <p className="mt-4 text-[#071C35]">{p.lesson}</p>}
-                    <button type="button" onClick={() => setProject(p)} className={`${BUTTON} mt-5 cursor-pointer border-[#2675AD] text-[#2675AD] hover:bg-[#EAF3F9]`}>Xem chi tiết</button>
-                  </div>
-                  {photo && <img src={photo} alt={p.imageAlt} loading="lazy" className={`aspect-[4/3] w-full rounded-[8px] border border-[#103B62]/15 object-cover object-top ${i % 2 ? 'md:order-first' : ''}`} />}
-                </article>
-              );
-            })}
+        <Section deep id="du-an" title="Mình đã làm gì" lead={PROJECTS_DATA.intro}>
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            {PROJECTS_DATA.items.map((p) => (
+              <article key={p.id} className={CARD}>
+                <p className={SMALL}>{p.status}</p>
+                <h3 className={`${H3} my-2`}>{p.title}</h3>
+                {!p.isIllustration && p.imageUrl && (
+                  <img src={p.imageUrl} alt={p.imageAlt} loading="lazy" className="my-4 aspect-[16/9] w-full rounded-[8px] border border-[#103B62]/15 object-cover object-top" />
+                )}
+                <p>{p.description}</p>
+                {p.lesson && <p className="mt-4 border-l-2 border-[#2675AD] pl-4">{p.lesson}</p>}
+                <button type="button" onClick={() => setProject(p)} className={`${BUTTON} mt-5 cursor-pointer border-[#2675AD] text-[#2675AD] hover:bg-[#EAF3F9]`}>Xem chi tiết</button>
+              </article>
+            ))}
           </div>
         </Section>
 
-        <Section title="Cách mình suy nghĩ" lead="Bốn nguyên tắc mình dùng khi nhìn một vấn đề.">
-          <ul className="grid gap-x-12 md:grid-cols-2">
-            {ABOUT_DATA.thinkingPrinciples.map((p) => (
-              <li key={p.number} className="border-t border-[#103B62]/20 py-6 font-display text-[20px] font-light text-[#071C35]">{p.text}</li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section id="hanh-trinh" tone="bg-white" title="Hành trình đang tiếp diễn" lead="Mỗi chặng gồm việc mình làm và điều mình rút ra.">
-          <ol className="border-l border-[#2675AD]/50 pl-6 sm:pl-10">
+        <Section id="hanh-trinh" title="Mình học được gì qua từng chặng" lead="Mỗi chặng gồm việc mình làm và điều mình rút ra.">
+          <ol className="space-y-4 border-l-2 border-[#2675AD]/50 pl-6 sm:pl-10">
             {JOURNEY_DATA.map((j) => (
-              <li key={j.id} className="relative pb-12 last:pb-0">
-                <span aria-hidden="true" className="absolute top-2 -left-[29px] h-2.5 w-2.5 rounded-full bg-[#2675AD] sm:-left-[45px]" />
+              <li key={j.id} className={`${CARD} relative`}>
+                <span aria-hidden="true" className="absolute top-9 -left-[31px] h-3 w-3 rounded-full bg-[#2675AD] sm:-left-[47px]" />
                 <h3 className={H3}>{j.title}</h3>
                 {j.period && <p className={SMALL}>{j.period}</p>}
-                <p className="mt-2 max-w-[720px]">{j.description}</p>
-                {j.lesson && <p className="mt-3 max-w-[720px] text-[#2675AD]">{j.lesson}</p>}
+                <p className="mt-3">{j.description}</p>
+                {j.lesson && <p className="mt-4 border-l-2 border-[#2675AD] pl-4">{j.lesson}</p>}
               </li>
             ))}
           </ol>
         </Section>
 
-        <Section id="dau-an" title="Bằng chứng cho quá trình học" lead="Bấm vào từng mục để xem minh chứng.">
-          <div className="grid gap-x-12 md:grid-cols-2">
-            {ACHIEVEMENTS_DATA.map((a) => (
-              <button key={a.id} type="button" onClick={() => setProof(a)} className="flex cursor-pointer justify-between gap-4 border-t border-[#103B62]/20 px-2 py-5 text-left hover:bg-white">
-                <span>{a.title}</span>
-                <span className="font-display font-semibold text-[#071C35]">{a.displayValue}</span>
-              </button>
+        <Section deep id="dau-an" title="Năng lực đã được kiểm chứng" lead="Bấm vào từng mục để xem minh chứng.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {PROOF.map((group) => (
+              <div key={group.title} className={CARD}>
+                <h3 className={H3}>{group.title}</h3>
+                <p>{group.note}</p>
+                <div className="mt-4 divide-y divide-[#103B62]/15">
+                  {ACHIEVEMENTS_DATA.filter((a) => group.ids.includes(a.id)).map((a) => (
+                    <button key={a.id} type="button" onClick={() => setProof(a)} className="flex w-full cursor-pointer flex-wrap justify-between gap-x-4 rounded-[8px] px-2 py-3 text-left hover:bg-[#EAF3F9]">
+                      <span>{a.title}</span>
+                      <span className="font-semibold text-[#071C35]">{a.displayValue}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </Section>
